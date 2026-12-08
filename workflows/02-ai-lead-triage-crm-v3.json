@@ -1,0 +1,887 @@
+{
+  "name": "[LEADS] Webhook AI Lead Triage & CRM Upsert — v3.0",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Trigger & Auth\n- Production webhook URL: **`/webhook/inbound-lead-triage`** (never `/webhook-test/`).\n- Protected via native **Header Auth** credential (zero hardcoded secrets; `N8N_BLOCK_ENV_ACCESS_IN_NODE=true` compatible).\n- Use **Manual Trigger (Local Test)** with the fictional `@example.com` fixture to dry-run safely in `n8n-local/`.",
+        "height": 190,
+        "width": 520,
+        "color": 4
+      },
+      "id": "b2000001-0000-4000-8000-000000000001",
+      "name": "Sticky Note: 1. Trigger & Auth",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Validation, Dedupe Key & Fast 200 OK\n- Validates email & message defensively with optional chaining (`??`).\n- Computes deterministic **`idempotency_key`** (pure JS hash — external `n8nio/runners` safe, `<60s` runtime).\n- Returns **`400`** immediately on bad payloads, or fast **`200 OK`** before LLM classification to prevent caller webhook timeouts & retry storms.",
+        "height": 190,
+        "width": 620,
+        "color": 5
+      },
+      "id": "b2000001-0000-4000-8000-000000000002",
+      "name": "Sticky Note: 2. Validation & Fast ACK",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Strict JSON AI Triage & Smart Retries\n- Uses `gpt-4o-mini` + **`max_tokens: 250`** + native strict `json_schema` output.\n- **Smart retries:** retries transient `429` / `5xx` with exponential `Wait` backoff (max 3 tries); **fails fast on `4xx`** (no wasted retries).\n- Optional **EU AI Act Art. 50** transparency notice appended when `eu_ai_notice_enabled` is `true`.",
+        "height": 190,
+        "width": 760,
+        "color": 3
+      },
+      "id": "b2000001-0000-4000-8000-000000000003",
+      "name": "Sticky Note: 3. AI Triage & Retries",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Idempotent CRM Upsert & Alerting\n- Google Sheets `appendOrUpdate` matches on **`idempotency_key`** — zero duplicate leads on webhook replays.\n- Only **Hot Leads** (`score >= 80` and `tier === 'hot'`) ping Slack `#sales-hot-leads`.\n- Link **Workflow Settings -> Error Workflow** to `00-global-error-handler-v3.json`.",
+        "height": 190,
+        "width": 640,
+        "color": 6
+      },
+      "id": "b2000001-0000-4000-8000-000000000004",
+      "name": "Sticky Note: 4. Upsert & Routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbound-lead-triage",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000005",
+      "name": "Webhook: Inbound Lead (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "b2000001-lead-triage-webhook",
+      "position": [
+        120,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_WEBHOOK_AUTH_CREDENTIAL_ID",
+          "name": "Inbound Webhook Header Secret"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "b2000001-0000-4000-8000-000000000006",
+      "name": "Manual Trigger (Local Test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fx-source",
+              "name": "source",
+              "value": "website_contact_form",
+              "type": "string"
+            },
+            {
+              "id": "fx-name",
+              "name": "full_name",
+              "value": "Alex Sample",
+              "type": "string"
+            },
+            {
+              "id": "fx-email",
+              "name": "email",
+              "value": "alex.sample@example.com",
+              "type": "string"
+            },
+            {
+              "id": "fx-company",
+              "name": "company",
+              "value": "Northwind Logistics LLC",
+              "type": "string"
+            },
+            {
+              "id": "fx-region",
+              "name": "region",
+              "value": "EU",
+              "type": "string"
+            },
+            {
+              "id": "fx-message",
+              "name": "message",
+              "value": "We spend $650/mo on Zapier (45k tasks) syncing Shopify orders, HubSpot leads, and invoice PDFs. Looking to migrate 8 Zaps to self-hosted n8n v3 this month.",
+              "type": "string"
+            },
+            {
+              "id": "fx-eu-flag",
+              "name": "eu_ai_notice_enabled",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "fx-trigger",
+              "name": "trigger_source",
+              "value": "manual",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000007",
+      "name": "Set: Synthetic Lead Fixture",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $input.item?.json ?? {};\nconst isWebhook = raw.trigger_source !== 'manual' && (raw.body !== undefined || raw.headers !== undefined);\nconst body = (raw.body && typeof raw.body === 'object') ? raw.body : raw;\n\nconst receivedAt = new Date().toISOString();\nconst dateBucket = receivedAt.slice(0, 10);\n\nconst source = String(body.source ?? 'webhook').trim().toLowerCase().slice(0, 64);\nconst fullName = String(body.full_name ?? body.name ?? '').trim().slice(0, 120);\nconst email = String(body.email ?? '').trim().toLowerCase().slice(0, 160);\nconst company = String(body.company ?? '').trim().slice(0, 120);\nconst region = String(body.region ?? 'US').trim().toUpperCase().slice(0, 16);\nconst message = String(body.message ?? body.notes ?? '').trim().slice(0, 2000);\nconst euAiNoticeEnabled = body.eu_ai_notice_enabled !== undefined\n  ? Boolean(body.eu_ai_notice_enabled)\n  : region === 'EU' || region === 'EEA';\n\nconst errors = [];\nconst emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\nif (!email || !emailRegex.test(email)) {\n  errors.push('Missing or invalid email address');\n}\nif (message.length < 10) {\n  errors.push('Message must be at least 10 characters');\n}\n\n// Pure JS deterministic 64-bit-like FNV-1a hex key (no Node crypto import required in sandboxed runners)\nfunction fnv1aHex(str, seed) {\n  let h = seed >>> 0;\n  for (let i = 0; i < str.length; i++) {\n    h ^= str.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  return h.toString(16).padStart(8, '0');\n}\n\nconst keyInput = `${source}|${email}|${dateBucket}|${message.slice(0, 120).toLowerCase()}`;\nconst externalId = String(body.submission_id ?? body.event_id ?? '').trim();\nconst idempotencyKey = externalId\n  ? `lead_${externalId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64)}`\n  : `lead_${dateBucket.replace(/-/g, '')}_${fnv1aHex(keyInput, 0x811c9dc5)}${fnv1aHex(keyInput, 0x9e3779b9)}`;\n\nreturn {\n  json: {\n    is_valid: errors.length === 0,\n    is_webhook: isWebhook,\n    validation_errors: errors,\n    idempotency_key: idempotencyKey,\n    received_at_utc: receivedAt,\n    source,\n    full_name: fullName || 'Unknown',\n    email,\n    company: company || 'N/A',\n    region,\n    message,\n    eu_ai_notice_enabled: euAiNoticeEnabled,\n    attempt: 0,\n    max_attempts: 3\n  }\n};"
+      },
+      "id": "b2000001-0000-4000-8000-000000000008",
+      "name": "Code: Validate & Build Idempotency Key",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-lead-valid",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000009",
+      "name": "If: Valid Lead Payload?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: 'validation_failed', details: $json.validation_errors }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "b2000001-0000-4000-8000-000000000010",
+      "name": "Respond: 400 Bad Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        540
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-webhook",
+              "leftValue": "={{ $json.is_webhook }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000011",
+      "name": "If: Triggered via Webhook?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, status: 'accepted', idempotency_key: $json.idempotency_key }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b2000001-0000-4000-8000-000000000012",
+      "name": "Respond: 200 OK (Fast ACK)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.1, max_tokens: 250, response_format: { type: 'json_schema', json_schema: { name: 'lead_triage', strict: true, schema: { type: 'object', additionalProperties: false, required: ['tier', 'score', 'intent', 'summary', 'suggested_reply_en'], properties: { tier: { type: 'string', enum: ['hot', 'warm', 'cold', 'spam'] }, score: { type: 'integer', minimum: 0, maximum: 100 }, intent: { type: 'string', enum: ['migration', 'custom_workflow', 'bug_fix', 'support', 'partnership', 'spam'] }, summary: { type: 'string' }, suggested_reply_en: { type: 'string' } } } } }, messages: [ { role: 'system', content: 'You triage B2B workflow automation inquiries. Return strictly valid JSON matching the schema. Keep summary under 25 words and suggested_reply_en concise, polite, and async-friendly (no calls proposed).' }, { role: 'user', content: `Company: ${$json.company}\\nRegion: ${$json.region}\\nSource: ${$json.source}\\nMessage: ${$json.message}` } ] }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 25000
+        }
+      },
+      "id": "b2000001-0000-4000-8000-000000000013",
+      "name": "HTTP: Classify Lead (OpenAI JSON Schema)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        340
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI Bearer Auth (Authorization)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const resp = $input.item?.json ?? {};\nconst allLeads = $('Code: Validate & Build Idempotency Key').all();\nconst idx = typeof $itemIndex === 'number' ? $itemIndex : 0;\nconst lead = allLeads[idx]?.json ?? allLeads[0]?.json ?? {};\nconst attempt = (typeof $runIndex === 'number' && $runIndex >= 0 ? $runIndex : 0) + 1;\nconst maxAttempts = Number(lead.max_attempts ?? 3);\nconst statusCode = Number(resp.statusCode ?? 0);\n\n// Fail fast on permanent 4xx errors (except 429 rate limit)\nif (statusCode >= 400 && statusCode < 500 && statusCode !== 429) {\n  const apiErr = String(resp.body?.error?.message ?? 'Client error').slice(0, 300);\n  throw new Error(`OpenAI non-retryable HTTP ${statusCode}: ${apiErr}`);\n}\n\n// Retry transient network errors, 429 rate limits, and 5xx outages\nif (statusCode === 0 || statusCode === 429 || statusCode >= 500) {\n  const retryAfterRaw = resp.headers?.['retry-after'] ?? resp.headers?.['Retry-After'];\n  const retryAfterSec = retryAfterRaw && !Number.isNaN(Number(retryAfterRaw))\n    ? Math.min(30, Math.max(2, Number(retryAfterRaw)))\n    : Math.min(30, Math.pow(2, attempt) * 2);\n\n  return {\n    json: {\n      ...lead,\n      attempt,\n      max_attempts: maxAttempts,\n      retryable: true,\n      backoff_seconds: retryAfterSec,\n      last_http_status: statusCode,\n      last_error: String(resp.body?.error?.message ?? `Transient HTTP ${statusCode}`).slice(0, 240)\n    }\n  };\n}\n\nconst allowedTiers = new Set(['hot', 'warm', 'cold', 'spam']);\nconst allowedIntents = new Set(['migration', 'custom_workflow', 'bug_fix', 'support', 'partnership', 'spam']);\n\nlet parsed = null;\nlet usedFallback = false;\ntry {\n  const content = resp.body?.choices?.[0]?.message?.content ?? '';\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch {\n  usedFallback = true;\n}\n\nconst tier = allowedTiers.has(parsed?.tier) ? parsed.tier : 'warm';\nconst intent = allowedIntents.has(parsed?.intent) ? parsed.intent : 'custom_workflow';\nconst rawScore = Number(parsed?.score);\nconst score = !usedFallback && Number.isFinite(rawScore)\n  ? Math.max(0, Math.min(100, Math.round(rawScore)))\n  : 50;\nconst summary = String(parsed?.summary ?? 'Manual review required: unexpected AI payload').trim().slice(0, 240);\nlet replyDraft = String(parsed?.suggested_reply_en ?? 'Thanks for reaching out. We received your inquiry and will reply in writing shortly.').trim().slice(0, 600);\n\n// EU AI Act Article 50 transparency disclosure for EU-facing automated drafts\nconst euNoticePrefix = '[AI Disclosure — EU AI Act Art. 50: This initial draft was assisted by an automated AI triage system and reviewed by a human.] ';\nif (lead.eu_ai_notice_enabled && !replyDraft.startsWith('[AI Disclosure')) {\n  replyDraft = euNoticePrefix + replyDraft;\n}\n\nreturn {\n  json: {\n    ...lead,\n    retryable: false,\n    ai_fallback_used: usedFallback,\n    ai_tier: tier,\n    ai_score: score,\n    ai_intent: intent,\n    ai_summary: summary,\n    suggested_reply_en: replyDraft,\n    triage_status: usedFallback ? 'NEEDS_REVIEW' : 'TRIAGED',\n    triaged_at_utc: new Date().toISOString()\n  }\n};"
+      },
+      "id": "b2000001-0000-4000-8000-000000000014",
+      "name": "Code: Validate Status & Parse AI JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-retryable",
+              "leftValue": "={{ $json.retryable }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-attempts-left",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": "={{ $json.max_attempts }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000015",
+      "name": "If: Retryable 5xx / 429?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.max(2, Number($json.backoff_seconds || 4)) }}",
+        "unit": "seconds"
+      },
+      "id": "b2000001-0000-4000-8000-000000000016",
+      "name": "Wait: Exponential Backoff",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        560
+      ],
+      "webhookId": "b2000001-backoff-wait"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item?.json ?? {};\nif (item.retryable) {\n  throw new Error(`OpenAI retry budget exhausted after ${item.attempt} attempts (last status ${item.last_http_status}): ${item.last_error}`);\n}\nreturn { json: item };"
+      },
+      "id": "b2000001-0000-4000-8000-000000000017",
+      "name": "Code: Throw on Exhausted Retries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2180,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_CRM_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "leads_triage",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "received_at_utc": "={{ $json.received_at_utc }}",
+            "source": "={{ $json.source }}",
+            "full_name": "={{ $json.full_name }}",
+            "email": "={{ $json.email }}",
+            "company": "={{ $json.company }}",
+            "region": "={{ $json.region }}",
+            "ai_tier": "={{ $json.ai_tier }}",
+            "ai_score": "={{ $json.ai_score }}",
+            "ai_intent": "={{ $json.ai_intent }}",
+            "ai_summary": "={{ $json.ai_summary }}",
+            "suggested_reply_en": "={{ $json.suggested_reply_en }}",
+            "triage_status": "={{ $json.triage_status }}",
+            "triaged_at_utc": "={{ $json.triaged_at_utc }}"
+          },
+          "matchingColumns": [
+            "idempotency_key"
+          ],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": true,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_at_utc",
+              "displayName": "received_at_utc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "full_name",
+              "displayName": "full_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "region",
+              "displayName": "region",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "ai_tier",
+              "displayName": "ai_tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "ai_score",
+              "displayName": "ai_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "ai_intent",
+              "displayName": "ai_intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "ai_summary",
+              "displayName": "ai_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "suggested_reply_en",
+              "displayName": "suggested_reply_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "triage_status",
+              "displayName": "triage_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "triaged_at_utc",
+              "displayName": "triaged_at_utc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000018",
+      "name": "Google Sheets: Upsert Lead (Idempotent)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2400,
+        340
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2 (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-hot-tier",
+              "leftValue": "={{ $json.ai_tier }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-hot-score",
+              "leftValue": "={{ $json.ai_score }}",
+              "rightValue": 80,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000019",
+      "name": "If: Hot Lead (Score >= 80)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2620,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SALES_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ `Hot Lead (${$json.ai_score}/100 | ${$json.ai_intent})\\nCompany: ${$json.company} (${$json.region})\\nContact: ${$json.full_name} <${$json.email}>\\nSummary: ${$json.ai_summary}\\nKey: ${$json.idempotency_key}\\nDraft Reply: ${$json.suggested_reply_en}` }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "b2000001-0000-4000-8000-000000000020",
+      "name": "Slack: Alert #sales-hot-leads",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        260
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack OAuth2 (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "b2000001-0000-4000-8000-000000000021",
+      "name": "NoOp: Stored (Non-Hot Lead)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        440
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Inbound Lead (POST)": {
+      "main": [
+        [
+          {
+            "node": "Code: Validate & Build Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger (Local Test)": {
+      "main": [
+        [
+          {
+            "node": "Set: Synthetic Lead Fixture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Synthetic Lead Fixture": {
+      "main": [
+        [
+          {
+            "node": "Code: Validate & Build Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Validate & Build Idempotency Key": {
+      "main": [
+        [
+          {
+            "node": "If: Valid Lead Payload?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Valid Lead Payload?": {
+      "main": [
+        [
+          {
+            "node": "If: Triggered via Webhook?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: 400 Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Triggered via Webhook?": {
+      "main": [
+        [
+          {
+            "node": "Respond: 200 OK (Fast ACK)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: Classify Lead (OpenAI JSON Schema)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond: 200 OK (Fast ACK)": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Classify Lead (OpenAI JSON Schema)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Classify Lead (OpenAI JSON Schema)": {
+      "main": [
+        [
+          {
+            "node": "Code: Validate Status & Parse AI JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Validate Status & Parse AI JSON": {
+      "main": [
+        [
+          {
+            "node": "If: Retryable 5xx / 429?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Retryable 5xx / 429?": {
+      "main": [
+        [
+          {
+            "node": "Wait: Exponential Backoff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code: Throw on Exhausted Retries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Exponential Backoff": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Classify Lead (OpenAI JSON Schema)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Throw on Exhausted Retries": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Upsert Lead (Idempotent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Upsert Lead (Idempotent)": {
+      "main": [
+        [
+          {
+            "node": "If: Hot Lead (Score >= 80)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Hot Lead (Score >= 80)?": {
+      "main": [
+        [
+          {
+            "node": "Slack: Alert #sales-hot-leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "NoOp: Stored (Non-Hot Lead)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_GLOBAL_ERROR_HANDLER_WORKFLOW_ID",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "versionId": "00000000-0000-4000-8000-000000000003",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "portfolio-demo"
+    },
+    {
+      "name": "ai-triage"
+    },
+    {
+      "name": "crm-upsert"
+    },
+    {
+      "name": "n8n-v3"
+    }
+  ]
+}

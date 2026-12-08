@@ -1,0 +1,627 @@
+{
+  "name": "[DATA] Public Maps Directory to Google Sheets (Idempotent) — v3.0",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Triggers & Safe Config\n- Run on demand via **Manual Trigger**, or enable **Schedule Trigger** (disabled by default).\n- Edit `query`, `ll`, `maxPages` (default `5`), and `minRating` (`4.5`) inside **Set: Search Config**.\n- Hard `maxPages` cap protects SerpApi credit budget.",
+        "height": 180,
+        "width": 520,
+        "color": 4
+      },
+      "id": "a2000001-0000-4000-8000-000000000001",
+      "name": "Sticky Note: Triggers & Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Paginated API Fetch & Rate-Limit Pacing\n- Uses n8n **Query Auth** credential (`api_key`) — zero hardcoded keys, compatible with `N8N_BLOCK_ENV_ACCESS_IN_NODE=true`.\n- `retryOnFail` handles transient `5xx` / `429` responses.\n- Loop stops when `serpapi_pagination.next` is absent **OR** `page >= maxPages`.",
+        "height": 180,
+        "width": 560,
+        "color": 5
+      },
+      "id": "a2000001-0000-4000-8000-000000000002",
+      "name": "Sticky Note: Fetch & Pagination",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        660,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Clean Extract, Filter & Idempotent Upsert\n- Extracts strictly **public business listing fields** (no personal emails/profiles).\n- Deduplicates in-memory by `place_id` across pages within the run.\n- Google Sheets `appendOrUpdate` matches on `place_id` — safe to re-run with zero duplicates.\n- Link **Settings -> Error Workflow** to `00-global-error-handler-v3.json`.",
+        "height": 180,
+        "width": 580,
+        "color": 6
+      },
+      "id": "a2000001-0000-4000-8000-000000000003",
+      "name": "Sticky Note: Transform & Upsert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1260,
+        60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a2000001-0000-4000-8000-000000000004",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        140,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "a2000001-0000-4000-8000-000000000005",
+      "name": "Schedule Trigger (Weekly, Optional)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        140,
+        480
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-query",
+              "name": "query",
+              "value": "specialty coffee roasters",
+              "type": "string"
+            },
+            {
+              "id": "cfg-ll",
+              "name": "ll",
+              "value": "@40.7128,-74.0060,13z",
+              "type": "string"
+            },
+            {
+              "id": "cfg-hl",
+              "name": "hl",
+              "value": "en",
+              "type": "string"
+            },
+            {
+              "id": "cfg-max-pages",
+              "name": "maxPages",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "cfg-min-rating",
+              "name": "minRating",
+              "value": 4.5,
+              "type": "number"
+            },
+            {
+              "id": "cfg-pace-sec",
+              "name": "paceDelaySeconds",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "cfg-page",
+              "name": "page",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "cfg-start",
+              "name": "startOffset",
+              "value": 0,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2000001-0000-4000-8000-000000000006",
+      "name": "Set: Search Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_maps"
+            },
+            {
+              "name": "type",
+              "value": "search"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.query }}"
+            },
+            {
+              "name": "ll",
+              "value": "={{ $json.ll }}"
+            },
+            {
+              "name": "hl",
+              "value": "={{ $json.hl }}"
+            },
+            {
+              "name": "start",
+              "value": "={{ $json.startOffset }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "a2000001-0000-4000-8000-000000000007",
+      "name": "HTTP: Fetch SerpApi Maps Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        380
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "REPLACE_WITH_SERPAPI_CREDENTIAL_ID",
+          "name": "SerpApi Query Auth (api_key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Set: Search Config').first()?.json ?? {};\nconst minRating = Number(cfg.minRating ?? 0);\nconst scrapedAt = new Date().toISOString();\n\n// Track seen place_id values within the current execution only (resets per execution id)\nlet seenMap = Object.create(null);\ntry {\n  const staticData = $getWorkflowStaticData('node');\n  const execId = String($execution?.id ?? 'manual');\n  if (staticData.lastExecId !== execId || typeof staticData.seen !== 'object' || staticData.seen === null) {\n    staticData.lastExecId = execId;\n    staticData.seen = {};\n  }\n  seenMap = staticData.seen;\n} catch {\n  seenMap = Object.create(null);\n}\n\nconst localSeen = new Set();\nconst output = [];\n\nfor (const item of $input.all()) {\n  const payload = item?.json ?? {};\n  const results = Array.isArray(payload.local_results) ? payload.local_results : [];\n\n  for (const place of results) {\n    if (!place || typeof place !== 'object') continue;\n\n    const placeId = String(place.place_id ?? place.data_id ?? '').trim();\n    if (!placeId) continue;\n    if (localSeen.has(placeId) || seenMap[placeId]) continue;\n\n    const ratingNum = place.rating !== undefined && place.rating !== null && place.rating !== ''\n      ? Number(place.rating)\n      : null;\n    if (ratingNum === null || Number.isNaN(ratingNum) || ratingNum < minRating) {\n      continue;\n    }\n\n    const reviewsNum = place.reviews !== undefined && place.reviews !== null && place.reviews !== ''\n      ? Math.max(0, Math.trunc(Number(place.reviews) || 0))\n      : 0;\n\n    localSeen.add(placeId);\n    seenMap[placeId] = true;\n\n    const category = typeof place.type === 'string' && place.type.trim()\n      ? place.type.trim()\n      : Array.isArray(place.types) && place.types.length > 0\n        ? String(place.types[0] ?? '').trim()\n        : '';\n\n    output.push({\n      json: {\n        place_id: placeId,\n        title: String(place.title ?? '').trim(),\n        category,\n        rating: ratingNum,\n        reviews: reviewsNum,\n        website: String(place.website ?? '').trim(),\n        address: String(place.address ?? '').trim(),\n        phone_public: String(place.phone ?? '').trim(),\n        scraped_at: scrapedAt\n      }\n    });\n  }\n}\n\nreturn output;"
+      },
+      "id": "a2000001-0000-4000-8000-000000000008",
+      "name": "Code: Extract, Filter & Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SHEET_TAB_NAME",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "place_id": "={{ $json.place_id }}",
+            "title": "={{ $json.title }}",
+            "category": "={{ $json.category }}",
+            "rating": "={{ $json.rating }}",
+            "reviews": "={{ $json.reviews }}",
+            "website": "={{ $json.website }}",
+            "address": "={{ $json.address }}",
+            "phone_public": "={{ $json.phone_public }}",
+            "scraped_at": "={{ $json.scraped_at }}"
+          },
+          "matchingColumns": [
+            "place_id"
+          ],
+          "schema": [
+            {
+              "id": "place_id",
+              "displayName": "place_id",
+              "required": true,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "reviews",
+              "displayName": "reviews",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "phone_public",
+              "displayName": "phone_public",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "scraped_at",
+              "displayName": "scraped_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2000001-0000-4000-8000-000000000009",
+      "name": "Google Sheets: Upsert by place_id",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1420,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2 (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pg-has-next",
+              "name": "hasNext",
+              "value": "={{ Boolean($json.serpapi_pagination && $json.serpapi_pagination.next && Array.isArray($json.local_results) && $json.local_results.length > 0) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "pg-current",
+              "name": "page",
+              "value": "={{ $runIndex + 1 }}",
+              "type": "number"
+            },
+            {
+              "id": "pg-max",
+              "name": "maxPages",
+              "value": "={{ Math.max(1, Number($('Set: Search Config').first().json.maxPages || 5)) }}",
+              "type": "number"
+            },
+            {
+              "id": "pg-next-start",
+              "name": "startOffset",
+              "value": "={{ ($runIndex + 1) * 20 }}",
+              "type": "number"
+            },
+            {
+              "id": "pg-query",
+              "name": "query",
+              "value": "={{ $('Set: Search Config').first().json.query }}",
+              "type": "string"
+            },
+            {
+              "id": "pg-ll",
+              "name": "ll",
+              "value": "={{ $('Set: Search Config').first().json.ll }}",
+              "type": "string"
+            },
+            {
+              "id": "pg-hl",
+              "name": "hl",
+              "value": "={{ $('Set: Search Config').first().json.hl }}",
+              "type": "string"
+            },
+            {
+              "id": "pg-pace",
+              "name": "paceDelaySeconds",
+              "value": "={{ Math.max(1, Number($('Set: Search Config').first().json.paceDelaySeconds || 2)) }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2000001-0000-4000-8000-000000000010",
+      "name": "Set: Next Page State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-next",
+              "leftValue": "={{ $json.hasNext }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-under-cap",
+              "leftValue": "={{ $json.page }}",
+              "rightValue": "={{ $json.maxPages }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a2000001-0000-4000-8000-000000000011",
+      "name": "If: Next Page & Under Cap?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.paceDelaySeconds }}",
+        "unit": "seconds"
+      },
+      "id": "a2000001-0000-4000-8000-000000000012",
+      "name": "Wait: Rate-Limit Pace",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        720
+      ],
+      "webhookId": "a2000001-0000-4000-8000-000000000099"
+    },
+    {
+      "parameters": {},
+      "id": "a2000001-0000-4000-8000-000000000013",
+      "name": "NoOp: Pagination Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set: Search Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger (Weekly, Optional)": {
+      "main": [
+        [
+          {
+            "node": "Set: Search Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Search Config": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Fetch SerpApi Maps Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Fetch SerpApi Maps Page": {
+      "main": [
+        [
+          {
+            "node": "Code: Extract, Filter & Dedupe",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Set: Next Page State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Extract, Filter & Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Upsert by place_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Next Page State": {
+      "main": [
+        [
+          {
+            "node": "If: Next Page & Under Cap?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Next Page & Under Cap?": {
+      "main": [
+        [
+          {
+            "node": "Wait: Rate-Limit Pace",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "NoOp: Pagination Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Rate-Limit Pace": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Fetch SerpApi Maps Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_GLOBAL_ERROR_HANDLER_WORKFLOW_ID",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "versionId": "00000000-0000-4000-8000-000000000002",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "portfolio-demo"
+    },
+    {
+      "name": "google-maps"
+    },
+    {
+      "name": "google-sheets"
+    },
+    {
+      "name": "n8n-v3"
+    }
+  ]
+}

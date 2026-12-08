@@ -1,0 +1,1157 @@
+{
+  "name": "[MIGRATION] Order Sync w/ Shadow Parallel Mode — v3.0",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Trigger & Migration Cutover Switch\n- Replaces multi-step **Zapier / Make** order-sync Zaps (**1 full run = 1 n8n execution**, regardless of step count).\n- Production webhook URL: **`/webhook/order-paid-sync`** (Header Auth protected).\n- **`cutoverMode` defaults to `\"shadow\"`** for 48–72h zero-downtime parallel testing beside Zapier.\n- Switch to **`\"live\"`** only after 100% checksum parity is confirmed and Zapier is toggled OFF.",
+        "height": 200,
+        "width": 560,
+        "color": 4
+      },
+      "id": "c3000001-0000-4000-8000-000000000001",
+      "name": "Sticky Note: 1. Trigger & Cutover",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Normalize, Checksum & Fast ACK\n- Defensive null handling (`??`) + normalized ISO-8601 UTC timestamps.\n- Generates deterministic **`idempotency_key`** (`ord_<id>_<status>`) to prevent duplicate invoices/charges.\n- Generates **`parity_checksum`** (FNV-1a hex) to compare n8n vs. live Zapier output row-for-row during shadow QA.",
+        "height": 200,
+        "width": 640,
+        "color": 5
+      },
+      "id": "c3000001-0000-4000-8000-000000000002",
+      "name": "Sticky Note: 2. Normalize & ACK",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        660,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3A. Shadow Parallel Branch (Safe 48–72h QA)\n- Logs every order into **`shadow_diff_log`** tab without touching live CRM/ERP or customer emails.\n- Posts optional summary to `#migration-diff` (`continueOnFail` enabled so Slack blips never drop audit logs).",
+        "height": 180,
+        "width": 660,
+        "color": 2
+      },
+      "id": "c3000001-0000-4000-8000-000000000003",
+      "name": "Sticky Note: 3A. Shadow Mode",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3B. Live Cutover Branch (Smart Retry + Idempotency-Key)\n- Upserts `orders_master` on `idempotency_key`.\n- Sends **`Idempotency-Key`** HTTP header to external CRM/ERP.\n- Retries transient `429`/`5xx` with backoff (max 3x); **fails fast on `4xx`** to Global Error Handler (`00-global-error-handler-v3.json`).",
+        "height": 200,
+        "width": 1120,
+        "color": 6
+      },
+      "id": "c3000001-0000-4000-8000-000000000004",
+      "name": "Sticky Note: 3B. Live Cutover",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-paid-sync",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000005",
+      "name": "Webhook: Order Paid (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "c3000001-order-paid-webhook",
+      "position": [
+        100,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_WEBHOOK_AUTH_CREDENTIAL_ID",
+          "name": "Order Webhook Header Secret"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c3000001-0000-4000-8000-000000000006",
+      "name": "Manual Trigger (Dry Run)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        100,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ord-id",
+              "name": "order_id",
+              "value": "ORD-2026-10042",
+              "type": "string"
+            },
+            {
+              "id": "ord-email",
+              "name": "customer_email",
+              "value": "buyer.demo@example.com",
+              "type": "string"
+            },
+            {
+              "id": "ord-name",
+              "name": "customer_name",
+              "value": "Jordan Example",
+              "type": "string"
+            },
+            {
+              "id": "ord-currency",
+              "name": "currency",
+              "value": "USD",
+              "type": "string"
+            },
+            {
+              "id": "ord-total",
+              "name": "total_price",
+              "value": 640,
+              "type": "number"
+            },
+            {
+              "id": "ord-status",
+              "name": "financial_status",
+              "value": "paid",
+              "type": "string"
+            },
+            {
+              "id": "ord-items",
+              "name": "line_items",
+              "value": "={{ [{ sku: 'SKU-101', title: 'Pro Widget', quantity: 2, price: 220 }, { sku: 'SKU-204', title: 'Extended Dock', quantity: 1, price: 200 }] }}",
+              "type": "array"
+            },
+            {
+              "id": "ord-created",
+              "name": "created_at",
+              "value": "2026-12-06T18:30:00Z",
+              "type": "string"
+            },
+            {
+              "id": "ord-trigger",
+              "name": "trigger_source",
+              "value": "manual",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000007",
+      "name": "Set: Synthetic Order Fixture",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        300,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-mode",
+              "name": "cutoverMode",
+              "value": "shadow",
+              "type": "string"
+            },
+            {
+              "id": "cfg-vip",
+              "name": "highValueThreshold",
+              "value": 500,
+              "type": "number"
+            },
+            {
+              "id": "cfg-ccy",
+              "name": "currencyFallback",
+              "value": "USD",
+              "type": "string"
+            },
+            {
+              "id": "cfg-tz",
+              "name": "clientTimezone",
+              "value": "UTC",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000008",
+      "name": "Set: Cutover Config (shadow | live)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        520,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $input.item?.json ?? {};\nconst isWebhook = raw.trigger_source !== 'manual' && (raw.body !== undefined || raw.headers !== undefined);\nconst body = (raw.body && typeof raw.body === 'object') ? raw.body : raw;\n\nconst cutoverMode = String(raw.cutoverMode ?? 'shadow').trim().toLowerCase() === 'live' ? 'live' : 'shadow';\nconst highValueThreshold = Math.max(0, Number(raw.highValueThreshold ?? 500));\nconst currencyFallback = String(raw.currencyFallback ?? 'USD').trim().toUpperCase();\n\nconst orderId = String(body.order_id ?? body.id ?? body.name ?? '').trim();\nconst financialStatus = String(body.financial_status ?? body.payment_status ?? 'paid').trim().toLowerCase();\nconst customerEmail = String(body.customer_email ?? body.email ?? body.customer?.email ?? '').trim().toLowerCase();\nconst customerName = String(body.customer_name ?? `${body.customer?.first_name ?? ''} ${body.customer?.last_name ?? ''}`).trim() || 'Guest';\nconst currency = String(body.currency ?? currencyFallback).trim().toUpperCase().slice(0, 8);\nconst totalNum = Number(body.total_price ?? body.amount_total ?? NaN);\nconst lineItems = Array.isArray(body.line_items) ? body.line_items : [];\n\nconst itemCount = lineItems.reduce((acc, li) => acc + Math.max(0, Math.trunc(Number(li?.quantity ?? 1) || 0)), 0);\nconst skuSummary = lineItems\n  .map((li) => `${String(li?.sku ?? li?.title ?? 'ITEM').trim()}x${Math.max(1, Math.trunc(Number(li?.quantity ?? 1) || 1))}`)\n  .join(', ')\n  .slice(0, 300);\n\nlet orderCreatedUtc = new Date().toISOString();\nif (body.created_at) {\n  const d = new Date(body.created_at);\n  if (!Number.isNaN(d.getTime())) {\n    orderCreatedUtc = d.toISOString();\n  }\n}\n\nconst errors = [];\nif (!orderId) errors.push('Missing order_id');\nif (!Number.isFinite(totalNum) || totalNum < 0) errors.push('Missing or invalid total_price');\nif (!customerEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(customerEmail)) errors.push('Missing or invalid customer_email');\n\nconst totalCents = Number.isFinite(totalNum) ? Math.round(totalNum * 100) : 0;\nconst safeOrderSlug = orderId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);\nconst safeStatusSlug = financialStatus.replace(/[^a-z0-9_-]/g, '_').slice(0, 24);\nconst idempotencyKey = `ord_${safeOrderSlug}_${safeStatusSlug}`;\n\nfunction fnv1aHex(str, seed) {\n  let h = seed >>> 0;\n  for (let i = 0; i < str.length; i++) {\n    h ^= str.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  return h.toString(16).padStart(8, '0');\n}\n\nconst parityPayload = `${orderId}|${customerEmail}|${currency}|${totalCents}|${itemCount}|${financialStatus}`;\nconst parityChecksum = `${fnv1aHex(parityPayload, 0x811c9dc5)}${fnv1aHex(parityPayload, 0x9e3779b9)}`;\n\nreturn {\n  json: {\n    is_valid: errors.length === 0,\n    is_webhook: isWebhook,\n    validation_errors: errors,\n    cutover_mode: cutoverMode,\n    high_value_threshold: highValueThreshold,\n    idempotency_key: idempotencyKey,\n    parity_checksum: parityChecksum,\n    order_id: orderId,\n    financial_status: financialStatus,\n    customer_name: customerName,\n    customer_email: customerEmail,\n    currency,\n    total_amount: Number((totalCents / 100).toFixed(2)),\n    item_count: itemCount,\n    sku_summary: skuSummary || 'N/A',\n    order_created_utc: orderCreatedUtc,\n    processed_at_utc: new Date().toISOString(),\n    zapier_parity_status: cutoverMode === 'shadow' ? 'PENDING_DIFF' : 'CUTOVER_LIVE',\n    attempt: 0,\n    max_attempts: 3\n  }\n};"
+      },
+      "id": "c3000001-0000-4000-8000-000000000009",
+      "name": "Code: Normalize Order & Parity Checksum",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ord-valid",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000010",
+      "name": "If: Valid Order Payload?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: 'invalid_order_payload', details: $json.validation_errors }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "c3000001-0000-4000-8000-000000000011",
+      "name": "Respond: 400 Invalid Order",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        560
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ord-webhook",
+              "leftValue": "={{ $json.is_webhook }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000012",
+      "name": "If: Triggered via Webhook?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1160,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, mode: $json.cutover_mode, idempotency_key: $json.idempotency_key }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3000001-0000-4000-8000-000000000013",
+      "name": "Respond: 200 OK (Queued)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-live-mode",
+              "leftValue": "={{ $json.cutover_mode }}",
+              "rightValue": "live",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000014",
+      "name": "If: Live Cutover Mode?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_MIGRATION_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "shadow_diff_log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "order_id": "={{ $json.order_id }}",
+            "parity_checksum": "={{ $json.parity_checksum }}",
+            "financial_status": "={{ $json.financial_status }}",
+            "currency": "={{ $json.currency }}",
+            "total_amount": "={{ $json.total_amount }}",
+            "item_count": "={{ $json.item_count }}",
+            "sku_summary": "={{ $json.sku_summary }}",
+            "order_created_utc": "={{ $json.order_created_utc }}",
+            "processed_at_utc": "={{ $json.processed_at_utc }}",
+            "zapier_parity_status": "={{ $json.zapier_parity_status }}"
+          },
+          "matchingColumns": [
+            "idempotency_key"
+          ],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": true,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "parity_checksum",
+              "displayName": "parity_checksum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "financial_status",
+              "displayName": "financial_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "item_count",
+              "displayName": "item_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "sku_summary",
+              "displayName": "sku_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "order_created_utc",
+              "displayName": "order_created_utc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "processed_at_utc",
+              "displayName": "processed_at_utc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "zapier_parity_status",
+              "displayName": "zapier_parity_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000015",
+      "name": "Google Sheets: Log Shadow Diff Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        740
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2 (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_MIGRATION_DIFF_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ `[SHADOW DIFF] Order ${$json.order_id} | ${$json.total_amount} ${$json.currency} (${$json.item_count} items) | checksum: ${$json.parity_checksum} | No live CRM/email write executed.` }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c3000001-0000-4000-8000-000000000016",
+      "name": "Slack: Post #migration-diff Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1840,
+        740
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack OAuth2 (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_PRODUCTION_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "orders_master",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "order_id": "={{ $json.order_id }}",
+            "financial_status": "={{ $json.financial_status }}",
+            "customer_name": "={{ $json.customer_name }}",
+            "customer_email": "={{ $json.customer_email }}",
+            "currency": "={{ $json.currency }}",
+            "total_amount": "={{ $json.total_amount }}",
+            "item_count": "={{ $json.item_count }}",
+            "sku_summary": "={{ $json.sku_summary }}",
+            "order_created_utc": "={{ $json.order_created_utc }}",
+            "processed_at_utc": "={{ $json.processed_at_utc }}"
+          },
+          "matchingColumns": [
+            "idempotency_key"
+          ],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": true,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "financial_status",
+              "displayName": "financial_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "customer_email",
+              "displayName": "customer_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "item_count",
+              "displayName": "item_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "sku_summary",
+              "displayName": "sku_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "order_created_utc",
+              "displayName": "order_created_utc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "processed_at_utc",
+              "displayName": "processed_at_utc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000017",
+      "name": "Google Sheets: Upsert Orders Master",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1800,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2 (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_WITH_CLIENT_CRM_API_HOST/v1/orders/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotency_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ external_order_id: $json.order_id, status: $json.financial_status, customer_email: $json.customer_email, customer_name: $json.customer_name, currency: $json.currency, total_amount: $json.total_amount, item_count: $json.item_count, sku_summary: $json.sku_summary, ordered_at_utc: $json.order_created_utc }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "c3000001-0000-4000-8000-000000000018",
+      "name": "HTTP: Upsert External CRM Order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2040,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CRM_API_CREDENTIAL_ID",
+          "name": "Client CRM Bearer Auth (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const resp = $input.item?.json ?? {};\nconst allOrders = $('Code: Normalize Order & Parity Checksum').all();\nconst idx = typeof $itemIndex === 'number' ? $itemIndex : 0;\nconst order = allOrders[idx]?.json ?? allOrders[0]?.json ?? {};\nconst attempt = (typeof $runIndex === 'number' && $runIndex >= 0 ? $runIndex : 0) + 1;\nconst maxAttempts = Number(order.max_attempts ?? 3);\nconst statusCode = Number(resp.statusCode ?? 0);\n\nif (statusCode >= 400 && statusCode < 500 && statusCode !== 429) {\n  const msg = String(resp.body?.message ?? resp.body?.error ?? 'Permanent 4xx client error').slice(0, 240);\n  throw new Error(`CRM upsert non-retryable HTTP ${statusCode} for ${order.order_id}: ${msg}`);\n}\n\nif (statusCode === 0 || statusCode === 429 || statusCode >= 500) {\n  const retryAfterRaw = resp.headers?.['retry-after'] ?? resp.headers?.['Retry-After'];\n  const backoffSec = retryAfterRaw && !Number.isNaN(Number(retryAfterRaw))\n    ? Math.min(30, Math.max(2, Number(retryAfterRaw)))\n    : Math.min(30, Math.pow(2, attempt) * 2);\n\n  return {\n    json: {\n      ...order,\n      attempt,\n      max_attempts: maxAttempts,\n      retryable: true,\n      backoff_seconds: backoffSec,\n      last_http_status: statusCode\n    }\n  };\n}\n\nreturn {\n  json: {\n    ...order,\n    retryable: false,\n    crm_http_status: statusCode,\n    crm_synced_at_utc: new Date().toISOString()\n  }\n};"
+      },
+      "id": "c3000001-0000-4000-8000-000000000019",
+      "name": "Code: Check CRM Status (4xx Fail Fast)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-crm-retry",
+              "leftValue": "={{ $json.retryable }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-crm-cap",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": "={{ $json.max_attempts }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000020",
+      "name": "If: Retryable 5xx / 429?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.max(2, Number($json.backoff_seconds || 4)) }}",
+        "unit": "seconds"
+      },
+      "id": "c3000001-0000-4000-8000-000000000021",
+      "name": "Wait: Rate-Limit Backoff",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2280,
+        480
+      ],
+      "webhookId": "c3000001-crm-backoff-wait"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item?.json ?? {};\nif (item.retryable) {\n  throw new Error(`CRM upsert exhausted ${item.attempt} retries for ${item.order_id} (last HTTP ${item.last_http_status})`);\n}\nreturn { json: item };"
+      },
+      "id": "c3000001-0000-4000-8000-000000000022",
+      "name": "Code: Throw on Exhausted Retries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-vip",
+              "leftValue": "={{ $json.total_amount }}",
+              "rightValue": "={{ $json.high_value_threshold }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000023",
+      "name": "If: High-Value Order?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_OPS_VIP_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ `[VIP ORDER] ${$json.order_id} — ${$json.total_amount} ${$json.currency} (${$json.item_count} items)\\nCustomer: ${$json.customer_name} <${$json.customer_email}>\\nSKUs: ${$json.sku_summary}\\nKey: ${$json.idempotency_key}` }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c3000001-0000-4000-8000-000000000024",
+      "name": "Slack: Alert #ops-vip-orders",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        3160,
+        220
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack OAuth2 (Client UI)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c3000001-0000-4000-8000-000000000025",
+      "name": "NoOp: Standard Order Synced",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3160,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Order Paid (POST)": {
+      "main": [
+        [
+          {
+            "node": "Set: Cutover Config (shadow | live)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger (Dry Run)": {
+      "main": [
+        [
+          {
+            "node": "Set: Synthetic Order Fixture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Synthetic Order Fixture": {
+      "main": [
+        [
+          {
+            "node": "Set: Cutover Config (shadow | live)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: Cutover Config (shadow | live)": {
+      "main": [
+        [
+          {
+            "node": "Code: Normalize Order & Parity Checksum",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Normalize Order & Parity Checksum": {
+      "main": [
+        [
+          {
+            "node": "If: Valid Order Payload?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Valid Order Payload?": {
+      "main": [
+        [
+          {
+            "node": "If: Triggered via Webhook?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: 400 Invalid Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Triggered via Webhook?": {
+      "main": [
+        [
+          {
+            "node": "Respond: 200 OK (Queued)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If: Live Cutover Mode?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond: 200 OK (Queued)": {
+      "main": [
+        [
+          {
+            "node": "If: Live Cutover Mode?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Live Cutover Mode?": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: Upsert Orders Master",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Sheets: Log Shadow Diff Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Log Shadow Diff Row": {
+      "main": [
+        [
+          {
+            "node": "Slack: Post #migration-diff Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: Upsert Orders Master": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Upsert External CRM Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Upsert External CRM Order": {
+      "main": [
+        [
+          {
+            "node": "Code: Check CRM Status (4xx Fail Fast)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Check CRM Status (4xx Fail Fast)": {
+      "main": [
+        [
+          {
+            "node": "If: Retryable 5xx / 429?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: Retryable 5xx / 429?": {
+      "main": [
+        [
+          {
+            "node": "Wait: Rate-Limit Backoff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code: Throw on Exhausted Retries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Rate-Limit Backoff": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Upsert External CRM Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Throw on Exhausted Retries": {
+      "main": [
+        [
+          {
+            "node": "If: High-Value Order?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If: High-Value Order?": {
+      "main": [
+        [
+          {
+            "node": "Slack: Alert #ops-vip-orders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "NoOp: Standard Order Synced",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_GLOBAL_ERROR_HANDLER_WORKFLOW_ID",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "versionId": "00000000-0000-4000-8000-000000000004",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "portfolio-demo"
+    },
+    {
+      "name": "zapier-migration"
+    },
+    {
+      "name": "shadow-cutover"
+    },
+    {
+      "name": "n8n-v3"
+    }
+  ]
+}
